@@ -4,7 +4,10 @@ from Lights_Out_Board import *
 from MatrixRing import *
 from PrimeField import *
 from IntegerTools import *
+from LightBoardStatistics import *
 import tkinter
+import random
+
 
 class MainMenuWindow(tkinter.Tk):
     def __init__(self, lightboarddata=None, lightboardtheme=None):
@@ -37,14 +40,10 @@ class MainMenuWindow(tkinter.Tk):
                                     lightboardtheme=self.lightboardtheme)
             self.withdraw()
             gamewindow.mainloop()
-            
+
         def settings():
             settingswindow = SettingsWindow(master=self,
-                                            num_rows=self.lightboarddata.num_rows,
-                                            num_cols=self.lightboarddata.num_cols,
-                                            num_states=self.lightboarddata.num_states,
-                                            board_states=self.lightboarddata.board_states,
-                                            board_rule=self.lightboarddata.board_rule,
+                                            lightboarddata=self.lightboarddata,
                                             lightboardtheme=self.lightboardtheme)
             self.withdraw()
             settingswindow.mainloop()
@@ -67,12 +66,18 @@ class MainMenuWindow(tkinter.Tk):
         mmquit = self.lightboardtheme.themebutton(parent=mmbuttonframe, t="Quit", c=quit)
         mmquit.grid(row=2, column=0, padx=mmwpadx, pady=mmwpady)
 
+
 class GameWindow(tkinter.Toplevel):
     def __init__(self, master, lightboarddata, lightboardtheme):
         # Assign instance variables
         super().__init__(master)
         self.lightboarddata = lightboarddata
         self.lightboardtheme = lightboardtheme
+
+        self.nummoves = 0
+        self.showsolution = False
+        self.modifiedlightboardstates = lightboarddata.board_states.copymatrix()
+        self.modifiedlightboardsolution = lightboarddata.board_statistics.board_solution.copymatrix()
 
         # Config variables for brevity
         gwbg = self.lightboardtheme.themebackgroundconfig.get("bg")
@@ -88,17 +93,18 @@ class GameWindow(tkinter.Toplevel):
         gwlightsframe.grid(row=0, column=0, sticky="NS")
 
         # Creating the buttons for the lights out grid
-        gwlightgrid = [] # 2D List containing all the buttons
+        gwlightgrid = []  # 2D List containing all the buttons
         for r in range(self.lightboarddata.num_rows):
-            gwlightgridrow = [] # 1D list containing a row of buttons
+            gwlightgrid.append([])
             for c in range(self.lightboarddata.num_cols):
-                gwlightgridrow.append(self.lightboardtheme.themelightbutton(parent=gwlightsframe, 
-                                                                            bg=self.lightboardtheme.lightcolors[self.lightboarddata.board_states.entries[r][c]]))
-            gwlightgrid.append(gwlightgridrow)
+                gwlightgrid[r].append(self.lightboardtheme.themelightbutton(parent=gwlightsframe,
+                                                                            bg=self.lightboardtheme.lightcolors[
+                                                                                self.lightboarddata.board_states.entries[
+                                                                                    r][c]]))
 
         # Command to check if game is won abd creates a game won window if the game was won
         def isgamewon():
-            brddata=self.lightboarddata
+            brddata = self.lightboarddata
             if Matrix.equals(brddata.board_states, Matrix.const(brddata.num_rows, brddata.num_cols, brddata.field, 0)):
                 gamewonwindow = GameWonWindow(master=self)
                 gamewonwindow.grab_set()
@@ -106,21 +112,25 @@ class GameWindow(tkinter.Toplevel):
         # Command to update colors of lights
         def updatelights():
             brddata = self.lightboarddata
-            gmovescountlabel["text"] = f"Moves: {brddata.num_moves}"
+            gmovescountlabel["text"] = f"Moves: {self.nummoves}"
             for i in range(brddata.num_rows):
                 for j in range(brddata.num_cols):
-                    gwlightgrid[i][j].configure(bg=self.lightboardtheme.lightcolors[brddata.board_states.entries[i][j]])
-                    if brddata.board_solution.entries[i][j] != 0 and brddata.show_solution:
-                        gwlightgrid[i][j].configure(bg=self.lightboardtheme.solcolors[brddata.board_solution.entries[i][j]])
+                    gwlightgrid[i][j].configure(
+                        bg=self.lightboardtheme.lightcolors[self.modifiedlightboardstates.entries[i][j]])
+                    if self.modifiedlightboardsolution.entries[i][j] != 0 and self.showsolution:
+                        gwlightgrid[i][j].configure(
+                            bg=self.lightboardtheme.solcolors[self.modifiedlightboardsolution.entries[i][j]])
 
         # Command which is assigned to each light in the board of lights:
         def updategamestates(r, c):
             def changegamestates():
-                brddata = self.lightboarddata
-                brddata.num_moves += 1
-                brddata.board_states = Matrix.add(brddata.board_states, brddata.board_rule[r][c])
-                brddata.board_solution.entries[r][c] = brddata.field.add(brddata.board_solution.entries[r][c], -1)
+                self.nummoves += 1
+                self.modifiedlightboardstates = Matrix.add(self.modifiedlightboardstates,
+                                                           self.lightboarddata.board_rule[r][c])
+                self.modifiedlightboardsolution.entries[r][c] = self.modifiedlightboardsolution.field.add(
+                    self.modifiedlightboardsolution.entries[r][c], -1)
                 updatelights()
+
             return changegamestates
 
         # Assigns commands to each button in the board of lights
@@ -131,19 +141,32 @@ class GameWindow(tkinter.Toplevel):
 
         # Commands for buttons in game menu
         def restart():  # Restarts game to original states
-            self.lightboarddata.num_moves = 0
-            self.lightboarddata.board_states = Matrix(self.lightboarddata.original_board_states.entries, self.lightboarddata.field)
-            self.lightboarddata.board_solution = Matrix(self.lightboarddata.original_board_solution.entries, self.lightboarddata.field)
-            updatelights() # Changes colors of lights to original colors
+            self.nummoves = 0
+            self.modifiedlightboardstates = self.lightboarddata.board_states.copymatrix()
+            self.modifiedlightboardsolution = self.lightboarddata.board_statistics.board_solution.copymatrix()
+            updatelights()  # Changes colors of lights to original colors
 
         def randomize():
-            self.lightboarddata.randomizestates()
-            self.lightboarddata.num_moves = 0
+            numrows = self.lightboarddata.num_rows
+            numcols = self.lightboarddata.num_cols
+            numstates = self.lightboarddata.num_states
+            field = self.lightboarddata.board_states.field
+            self.modifiedlightboardstates = Matrix.const(numrows, numcols, field, 0)
+            self.modifiedlightboardsolution = Matrix.const(numrows, numcols, field, 0)
+            for i in range(numrows):
+                for j in range(numcols):
+                    randomint = random.randint(0, numstates - 1)
+                    if randomint != 0:
+                        self.modifiedlightboardstates = Matrix.add(self.modifiedlightboardstates,
+                                                                   Matrix.scale(self.lightboarddata.board_rule[i][j],
+                                                                                randomint))
+                        self.modifiedlightboardsolution.entries[i][j] = field.addinv(randomint)
+            self.nummoves = 0
             updatelights()
 
         def showsolution():
-            self.lightboarddata.show_solution = not self.lightboarddata.show_solution
-            if self.lightboarddata.show_solution:
+            self.showsolution = not self.showsolution
+            if self.showsolution:
                 gshowsolutionbutton.configure(text="Hide Solution")
             else:
                 gshowsolutionbutton.configure(text="Show Solution")
@@ -153,12 +176,16 @@ class GameWindow(tkinter.Toplevel):
             self.destroy()
             self.master.deiconify()
 
+        def viewstatistics():
+            statisticswindow = StatisticsWindow(master=self)
+            statisticswindow.mainloop()
+
         # Frame containing game menu and number of moves
         gwmenuframe = Frame(self, bg=gwbg, padx=gwbpadx, pady=gwbpady)
         gwmenuframe.grid(row=0, column=1, sticky="NS")
 
         # Label displaying number of moves player has performed
-        gmovescountlabel = self.lightboardtheme.themelabel(parent=gwmenuframe, t=f"Moves: {self.lightboarddata.num_moves}")
+        gmovescountlabel = self.lightboardtheme.themelabel(parent=gwmenuframe, t=f"Moves: {self.nummoves}")
         gmovescountlabel.grid(row=0, column=0, padx=gwwpadx, pady=gwwpady)
 
         # Button allowing player to randomize the board
@@ -177,29 +204,75 @@ class GameWindow(tkinter.Toplevel):
         greturntomenubutton = self.lightboardtheme.themebutton(parent=gwmenuframe, t="Return to Menu", c=returntomenu)
         greturntomenubutton.grid(row=4, column=0, padx=gwwpadx, pady=gwwpady)
 
+        # Button allowing player view the statistics of the current configuration
+        greturntomenubutton = self.lightboardtheme.themebutton(parent=gwmenuframe, t="View Statistics",
+                                                               c=viewstatistics)
+        greturntomenubutton.grid(row=5, column=0, padx=gwwpadx, pady=gwwpady)
+
         # Button allowing player to quit the game
         gquitbutton = self.lightboardtheme.themebutton(parent=gwmenuframe, t="Quit Game", c=quit)
-        gquitbutton.grid(row=5, column=0, padx=gwwpadx, pady=gwwpady)
+        gquitbutton.grid(row=6, column=0, padx=gwwpadx, pady=gwwpady)
+
+
+class StatisticsWindow(tkinter.Toplevel):
+    def __init__(self, master):
+        super().__init__(master)
+        self.lightboardtheme = master.lightboardtheme
+        swbg = self.lightboardtheme.themebackgroundconfig.get("bg")
+        swbpadx = self.lightboardtheme.themebackgroundconfig.get("owpadx")
+        swbpady = self.lightboardtheme.themebackgroundconfig.get("pady")
+        swwpadx = self.lightboardtheme.themewidgetconfig.get("padx")
+        swwpady = self.lightboardtheme.themewidgetconfig.get("pady")
+
+        self.config(bg=swbg)
+        # Frame for statistics window containing the title of the window
+        swtitleframe = Frame(self, bg=swbg, bd=5, relief=SUNKEN)
+        swtitleframe.grid(row=0, column=0, padx=swbpadx, pady=swbpady)
+
+        # Label containing the title of the window
+        swtitle = self.lightboardtheme.themelabel(parent=swtitleframe, t="Statistics", size="l")
+        swtitle.config(bd=0, relief=FLAT)
+        swtitle.grid(row=0, column=0)
+
+        # Frame for settings window containing all widgets of the window
+        swstatisticsframe = Frame(self, bg=swbg, padx=swbpadx, pady=swbpady)
+        swstatisticsframe.grid(row=1, column=0)
+
+        # Label stating that the entry to the right indicates the number of rows requested
+        swnullranklabel = self.lightboardtheme.themelabel(parent=swstatisticsframe, t="Null rank:")
+        swnullranklabel.grid(row=0, column=0, padx=swwpadx, pady=swwpady)
+
+        # Entry box allowing player to input the number of rows wanted
+        swnullrankdata = self.lightboardtheme.themelabel(parent=swstatisticsframe,
+                                                         t=f"{self.master.lightboarddata.board_statistics.null_rank}")
+        swnullrankdata.grid(row=0, column=1, padx=swwpadx, pady=swwpady)
+
+        # Label stating that the entry to the right indicates the number of columns requested
+        swruleranklabel = self.lightboardtheme.themelabel(parent=swstatisticsframe, t="Rule rank:")
+        swruleranklabel.grid(row=1, column=0, padx=swwpadx, pady=swwpady)
+
+        # Entry box allowing player to input the number of columns wanted
+        swrulerankdata = self.lightboardtheme.themelabel(parent=swstatisticsframe,
+                                                         t=f"{self.master.lightboarddata.board_statistics.rule_rank}")
+        swrulerankdata.grid(row=1, column=1, padx=swwpadx, pady=swwpady)
+
+        # Frame containing options for game won window
+        swbuttonsframe = Frame(self, bg=swbg, padx=swbpadx, pady=swbpady)
+        swbuttonsframe.grid(row=2, column=0, sticky="EW")
+
+        # Button allowing player to return to main menu
+        swclosebutton = self.lightboardtheme.themebutton(parent=swbuttonsframe, t="Close", c=lambda: self.destroy())
+        swclosebutton.grid(row=0, column=0, pady=swwpady, sticky="NS")
+
 
 class SettingsWindow(tkinter.Toplevel):
-    def __init__(self, master, num_rows, num_cols, num_states, board_states, board_rule, lightboardtheme):
+    def __init__(self, master, lightboarddata, lightboardtheme):
         # Assign instance variables
         super().__init__(master)
-        self.num_rows = num_rows
-        self.original_num_rows = self.num_rows
-        self.num_cols = num_cols
-        self.original_num_cols = self.num_cols
-        self.num_states = num_states
-        self.original_num_states = self.num_states
-        self.board_states = board_states
-        self.board_rule = board_rule
+        self.lightboarddata = lightboarddata
+        self.newlightboarddata = lightboarddata.copylightboardattributes()
         self.lightboardtheme = lightboardtheme
-        self.expandable_rule = False
-        self.field = PrimeField(num_states)
-        # Variable existing purely if player changes number of states after he changes board rule
-        self.isrulemodified = False
-        # Variable indicating whether the player wishes to proceed after such a change
-        self.wishtoproceed = True
+        self.errormessage = ""
 
         # Config variables for readability
         swbg = self.lightboardtheme.themebackgroundconfig.get("bg")
@@ -218,130 +291,113 @@ class SettingsWindow(tkinter.Toplevel):
         swtitle.config(bd=0, relief=FLAT)
         swtitle.grid(row=0, column=0)
 
-        # Command which returns an error message and changes the colors of the fields where there
-        # is an error present. Otherwise, the command returns an empty string.
-        def errormessage():
-            errormsg = ""  # A variable displaying the user's error message if invalid inputs have
-            # Color of widget when user enters an valid input
-            validinputcolor = self.lightboardtheme.themewidgetconfig.get("bg")
-            # Color of widget when user enters an invalid input
-            invalidinputcolor = self.lightboardtheme.themewidgetconfig.get("ebg")
-            # been provided. If the error message has length zero, there are no errors.
+        # Commands which use the logger to check whether dimensions / rules are valid.
+        # If not, an error window is created to warn the player of their foolishness
 
-            # Checks if user has provided a valid number of rows and adds to error message otherwise
-            if smrowentry.get().isdigit():
-                smrowentry.configure(bg=validinputcolor)
-                self.num_rows = int(smrowentry.get())
+        def checkdimensions():
+            isvalid = True
+            self.errormessage = ""
+            if not smrowentry.get().isdigit():
+                self.errormessage += "Please enter a positive integer number of rows \n\n"
+                isvalid = False
             else:
-                smrowentry.configure(bg=invalidinputcolor)
-                errormsg = errormsg + "Invalid number of rows\n"
-            # Checks if user has provided a valid number of columns and adds to error message otherwise
-            if smcolentry.get().isdigit():
-                smcolentry.configure(bg=validinputcolor)
-                self.num_cols = int(smcolentry.get())
-            else:
-                smcolentry.configure(bg=invalidinputcolor)
-                errormsg = errormsg + "Invalid number of columns\n"
+                self.newlightboarddata.num_rows = int(smrowentry.get())
 
-            # Checks if user has provided a valid number of columns (which must also be prime)
-            # and adds to error message otherwise
+            if not smcolentry.get().isdigit():
+                self.errormessage += "Please enter a positive integer number of columns \n\n"
+                isvalid = False
+            else:
+                self.newlightboarddata.num_cols = int(smcolentry.get())
+
             if smstatesentry.get().isdigit():
-                if isprime(int(smstatesentry.get())):
-                    smstatesentry.configure(bg=validinputcolor)
-                    self.num_states = int(smstatesentry.get())
-                    self.field = PrimeField(self.num_states)
-                    self.lightboardtheme = LightsOutTheme(self.num_states)
+                if not isprime(self.lightboarddata.num_states):
+                    self.errormessage += "Please enter a prime number of states \n\n"
+                    isvalid = False
                 else:
-                    smstatesentry.configure(bg=invalidinputcolor)
-                    errormsg = errormsg + "Number of states must be prime\n"
+                    newnumstates = int(smstatesentry.get())
+                    self.newlightboarddata.num_states = newnumstates
+                    self.lightboardtheme = LightsOutTheme(num_colors=newnumstates)
             else:
-                smstatesentry.configure(bg=invalidinputcolor)
-                errormsg = errormsg + "Invalid number of states\n"
+                self.errormessage += "Please enter an integral prime number of states \n\n"
+                isvalid = False
 
-            # Returns the error message
-            return errormsg
+            if isvalid:
+                return True
+            else:
+                errorwindow = ErrorWindow(master=self, errormsg=self.errormessage)
+                errorwindow.grab_set()
+                return False
+
+        def checkforgame():
+            isvalid = checkdimensions()
+            if isvalid:
+                numrows = self.newlightboarddata.num_rows
+                numcols = self.newlightboarddata.num_cols
+                numstates = self.newlightboarddata.num_states
+                boardstates = self.newlightboarddata.board_states
+                rulestates = self.newlightboarddata.board_rule[0][0]
+                if boardstates.rows != numrows or boardstates.cols != numcols or boardstates.field.prime != numstates:
+                    self.errormessage += "Please check that the dimensions and states of the board match with your initial specifications \n\n"
+                    isvalid = False
+                if rulestates.rows != numrows or rulestates.cols != numcols or rulestates.field.prime != numstates:
+                    self.errormessage += "Please check that the dimensions and states of the rules match with your initial specifications \n\n"
+                    isvalid = False
+                # If we have reached this point, the dimensions and states are valid across rules and states.
+                # Hence, we now check whether the board has a solution.
+                if isvalid:
+                    self.newlightboarddata.board_statistics = BoardStatistics(num_rows=self.newlightboarddata.num_rows,
+                                                                              num_cols=self.newlightboarddata.num_cols,
+                                                                              board_states=self.newlightboarddata.board_states,
+                                                                              board_rule=self.newlightboarddata.board_rule)
+                    if self.newlightboarddata.board_statistics.board_solution is None:
+                        isvalid = False
+                        self.errormessage += "Your board does not have a solution! Please try again with different settings\n\n"
+            if isvalid:
+                return True
+            else:
+                errorwindow = ErrorWindow(master=self, errormsg=self.errormessage)
+                errorwindow.grab_set()
+                return False
 
         # Commands for buttons in settings window
+
         def editalllightrules():
-            self.wishtoproceed = False
-            errormsg = errormessage()
-            if len(errormsg) == 0:
+            checkdim = checkdimensions()
+            if checkdim:
                 copyrulewindow = CopyRuleWindow(master=self)
                 copyrulewindow.grab_set()
 
-            else:
-                errorwindow = ErrorWindow(master=self, errormsg=errormsg)
-                errorwindow.grab_set()
-
         def editeachlightrule():
-            self.wishtoproceed = False
-            errormsg = errormessage()
-            if len(errormsg) == 0:
+            checkdim = checkdimensions()
+            if checkdim:
                 individualrulewindow = IndividualRuleWindow(master=self)
                 individualrulewindow.grab_set()
 
-            else:
-                errorwindow = ErrorWindow(master=self, errormsg=errormsg)
-                errorwindow.grab_set()
-
         def changestartingboard():
-            self.wishtoproceed = False
-            errormsg = errormessage()
-            if len(errormsg) == 0:
+            checkdim = checkdimensions()
+            if checkdim:
                 setboardwindow = SetBoardWindow(master=self)
                 setboardwindow.grab_set()
 
-            else:
-                errorwindow = ErrorWindow(master=self, errormsg=errormsg)
-                errorwindow.grab_set()
-
-        def applydefaultrule():
-            errormsg = errormessage()
-            if len(errormsg) == 0:
-                self.board_rule = LightBoardAttributes.defaultrule(self.num_rows, self.num_cols, self.field)
-            else:
-                errorwindow = ErrorWindow(master=self, errormsg=errormsg)
-                errorwindow.grab_set()
+        def applydefaults():
+            checkdim = checkdimensions()
+            if checkdim:
+                self.newlightboarddata.board_rule = LightBoardAttributes.defaultrule(self.newlightboarddata.num_rows,
+                                                                                     self.newlightboarddata.num_cols,
+                                                                                     PrimeField(
+                                                                                         self.newlightboarddata.num_states))
+                self.newlightboarddata.board_states = Matrix.const(self.newlightboarddata.num_rows,
+                                                                   self.newlightboarddata.num_cols,
+                                                                   PrimeField(self.newlightboarddata.num_states),
+                                                                   self.newlightboarddata.num_states - 1)
 
         def returntomenu():
-            # If player decides to change states after changing rule, board and rule are reset to defaults.
-            errormsg = errormessage()
-            if (self.original_num_rows != self.num_rows or self.original_num_cols != self.num_cols) and self.wishtoproceed:
-                self.board_rule = LightBoardAttributes.defaultrule(self.num_rows, self.num_cols, self.field)
-                self.board_states = Matrix.const(self.num_rows, self.num_cols, self.field, self.num_states-1)
-            # Warns player that states and rule will be changed to defaults
-            else:
-                warningwindow = WarningWindow(master=self,
-                                              warningmsg="You have changed the number of rows and columns before specifying a new rule or board. Both will be set to defaults, would you still like to proceed?")
-                warningwindow.grab_set()
-            # If the error message is empty, a new light board will be created
-            if len(errormsg) == 0:
-                newlightboard = LightBoardAttributes(num_rows=self.num_rows,
-                                                     num_cols=self.num_cols,
-                                                     num_states=self.num_states,
-                                                     board_states=self.board_states,
-                                                     board_rule=LightBoardAttributes.switchrulefield(self.board_rule, PrimeField(self.num_states)))
-
-                # Checks if new light board has a solution. If not, player is required to provide
-                # different parameters
-                if newlightboard.has_solution:
-                    if self.original_num_states == self.num_states or not self.isrulemodified or self.wishtoproceed:
-                        self.master.lightboarddata = newlightboard
-                        self.master.lightboardtheme = self.lightboardtheme
-                        self.destroy()
-                        self.destroy()
-                        self.master.deiconify()
-                    else:
-                        warningwindow = WarningWindow(master=self,
-                                                      warningmsg="You have changed the number of states of the game after you changed the default rule which may lead to different results. Do you still wish to proceed?")
-                        warningwindow.grab_set()
-                else:
-                    errormsg = "Board does not have solution!"
-                    errorwindow = ErrorWindow(master=self, errormsg=errormsg)
-                    errorwindow.grab_set()
-            else:
-                errorwindow = ErrorWindow(master=self, errormsg=errormsg)
-                errorwindow.grab_set()
+            checkgame = checkforgame()
+            if checkgame:
+                self.master.lightboarddata = self.newlightboarddata
+                self.master.lightboardtheme = LightsOutTheme(num_colors=self.newlightboarddata.num_states)
+                self.destroy()
+                self.master.deiconify()
 
         # Frame for settings window containing all widgets of the window
         swsettingsframe = Frame(self, bg=swbg, padx=swbpadx, pady=swbpady)
@@ -353,7 +409,7 @@ class SettingsWindow(tkinter.Toplevel):
 
         # Entry box allowing player to input the number of rows wanted
         smrowentry = self.lightboardtheme.themeentry(parent=swsettingsframe)
-        smrowentry.insert(0,f"{self.master.lightboarddata.num_rows}")
+        smrowentry.insert(0, f"{self.master.lightboarddata.num_rows}")
         smrowentry.grid(row=0, column=1, padx=swwpadx, pady=swwpady)
 
         # Label stating that the entry to the right indicates the number of columns requested
@@ -376,19 +432,23 @@ class SettingsWindow(tkinter.Toplevel):
 
         # Button allowing player to edit the rule of the game by specifying a rule to be copied to all lights
         # via the default copy rule function.
-        smeditallrulesbutton = self.lightboardtheme.themebutton(parent=swsettingsframe, t="Edit all light rules", c=editalllightrules)
+        smeditallrulesbutton = self.lightboardtheme.themebutton(parent=swsettingsframe, t="Edit all light rules",
+                                                                c=editalllightrules)
         smeditallrulesbutton.grid(row=3, column=0, padx=swwpadx, pady=swwpady)
 
         # Button allowing player to edit each light's rule individually
-        smediteachrulebutton = self.lightboardtheme.themebutton(parent=swsettingsframe, t="Edit each light rule", c=editeachlightrule)
+        smediteachrulebutton = self.lightboardtheme.themebutton(parent=swsettingsframe, t="Edit each light rule",
+                                                                c=editeachlightrule)
         smediteachrulebutton.grid(row=3, column=1, padx=swwpadx, pady=swwpady)
 
         # Button allowing player to change the starting board
-        smchangeboardbutton = self.lightboardtheme.themebutton(parent=swsettingsframe, t="Change board", c=changestartingboard)
+        smchangeboardbutton = self.lightboardtheme.themebutton(parent=swsettingsframe, t="Change board",
+                                                               c=changestartingboard)
         smchangeboardbutton.grid(row=4, column=0, padx=swwpadx, pady=swwpady)
 
         # Button allowing player to apply default rule to board
-        smediteachrulebutton = self.lightboardtheme.themebutton(parent=swsettingsframe, t="Apply default rule", c=applydefaultrule)
+        smediteachrulebutton = self.lightboardtheme.themebutton(parent=swsettingsframe, t="Apply defaults",
+                                                                c=applydefaults)
         smediteachrulebutton.grid(row=4, column=1, padx=swwpadx, pady=swwpady)
 
         # Button saving player's settings and closing settings window
@@ -398,6 +458,7 @@ class SettingsWindow(tkinter.Toplevel):
         # Button allowing player to quit the game
         smquitbutton = self.lightboardtheme.themebutton(parent=swsettingsframe, t="Quit", c=quit)
         smquitbutton.grid(row=5, column=1, padx=swwpadx, pady=swwpady)
+
 
 class ErrorWindow(tkinter.Toplevel):
     def __init__(self, master, errormsg):
@@ -429,65 +490,14 @@ class ErrorWindow(tkinter.Toplevel):
         # Textbox containing the error message and exit button
         emessagetext = errortheme.themetextbox(parent=emessageframe)
         emessagetext.grid(row=0, column=0, pady=ewpady, sticky="NS")
-        self.errormsg = "Your inputs have the following issues:\n\n" + self.errormsg
+        self.errormsg = "Your parameters have the following issues:\n\n" + self.errormsg
         emessagetext.insert(tkinter.END, self.errormsg)
 
         # Commands for buttons below:
-
         # Button allowing player to exit the error window
-        emessagebutton = errortheme.themebutton(parent=emessageframe, t="Exit", c=lambda:self.destroy())
+        emessagebutton = errortheme.themebutton(parent=emessageframe, t="Exit", c=lambda: self.destroy())
         emessagebutton.grid(row=1, column=0, pady=ewpady, sticky="NS")
 
-class WarningWindow(tkinter.Toplevel):
-    def __init__(self, master, warningmsg):
-        super().__init__(master)
-        self.warningmsg = warningmsg
-
-        # Config variables for readability
-        warningtheme = self.master.lightboardtheme
-        wbg = warningtheme.themebackgroundconfig.get("bg")
-        wbpadx = warningtheme.themebackgroundconfig.get("owpadx")
-        wbpady = warningtheme.themebackgroundconfig.get("pady")
-        wwpadx = warningtheme.themewidgetconfig.get("padx")
-        wwpady = warningtheme.themewidgetconfig.get("pady")
-
-        self.config(bg=wbg)
-        # Frame for error window containing the title of the window
-        wtitleframe = Frame(self, bg=wbg, bd=5, relief=SUNKEN)
-        wtitleframe.grid(row=0, column=0, padx=wbpadx, pady=wbpady)
-
-        # Label containing the title of the window
-        wtitle = warningtheme.themelabel(parent=wtitleframe, t="Warning!", size="l")
-        wtitle.config(bd=0, relief=FLAT)
-        wtitle.grid(row=0, column=0)
-
-        # Frame containing the error message and exit button
-        wmessageframe = Frame(self, bg=wbg, padx=wbpadx, pady=wbpady)
-        wmessageframe.grid(row=1, column=0, sticky="EW")
-
-        # Textbox containing the error message and exit button
-        wmessagetext = warningtheme.themetextbox(parent=wmessageframe)
-        wmessagetext.grid(row=0, column=0, pady=wwpady, sticky="NS")
-        wmessagetext.insert(tkinter.END, self.warningmsg)
-
-        # Commands for buttons in Warning Window:
-        def wishtoproceed():
-            self.grab_release()
-            self.destroy()
-            self.master.wishtoproceed = True
-
-        def wishnottoproceed():
-            self.grab_release()
-            self.destroy()
-            self.master.wishtoproceed = False
-
-        # Button allowing player to proceed without changing anything
-        wyesbutton = warningtheme.themebutton(parent=wmessageframe, t="Yes", c=wishtoproceed)
-        wyesbutton.grid(row=1, column=0, pady=wwpady, sticky="NS")
-
-        # Button allowing player to change attributes before proceeding again
-        wnobutton = warningtheme.themebutton(parent=wmessageframe, t="No", c=wishnottoproceed)
-        wnobutton.grid(row=2, column=0, pady=wwpady, sticky="NS")
 
 class GameWonWindow(tkinter.Toplevel):
     def __init__(self, master):
@@ -518,14 +528,11 @@ class GameWonWindow(tkinter.Toplevel):
         # Textbox containing the error message and exit button
         gwmessagetext = gamewontheme.themetextbox(parent=gwmessageframe)
         gwmessagetext.grid(row=0, column=0, pady=gwwpady, sticky="NS")
-        gwmessagetext.insert(tkinter.END, "You win! Would you like to retry with the same board, use a new random board or return to the main menu?")
+        gwmessagetext.insert(tkinter.END,
+                             "You win! Would you like to retry with the same board, use a new random board or return to the main menu?")
 
         # Commands for buttons in Warning Window:
         def retry():
-            self.grab_release()
-            self.destroy()
-
-        def randomizeboard():
             self.grab_release()
             self.destroy()
 
@@ -542,21 +549,18 @@ class GameWonWindow(tkinter.Toplevel):
         gwretrybutton = gamewontheme.themebutton(parent=gwbuttonsframe, t="Retry", c=retry)
         gwretrybutton.grid(row=0, column=0, pady=gwwpady, sticky="NS")
 
-        # Button allowing player to play again with random board
-        gwrandomizebutton = gamewontheme.themebutton(parent=gwbuttonsframe, t="Randomize Board", c=randomizeboard)
-        gwrandomizebutton.grid(row=1, column=0, pady=gwwpady, sticky="NS")
-
         # Button allowing player to return to main menu
-        gwrandomizebutton = gamewontheme.themebutton(parent=gwbuttonsframe, t="Return to menu", c=returntomenu)
-        gwrandomizebutton.grid(row=2, column=0, pady=gwwpady, sticky="NS")
+        gwmainmenubutton = gamewontheme.themebutton(parent=gwbuttonsframe, t="Return to menu", c=returntomenu)
+        gwmainmenubutton.grid(row=2, column=0, pady=gwwpady, sticky="NS")
+
 
 class CopyRuleWindow(tkinter.Toplevel):
     def __init__(self, master):
         super().__init__(master)
 
-        rows = 2*self.master.num_rows-1
-        cols = 2*self.master.num_rows-1
-        self.field = self.master.field
+        rows = 2 * self.master.newlightboarddata.num_rows - 1
+        cols = 2 * self.master.newlightboarddata.num_cols - 1
+        self.field = self.master.newlightboarddata.board_states.field
         self.lightboardtheme = self.master.lightboardtheme
         self.rulestates = Matrix.const(rows, cols, self.field, 0)
 
@@ -577,15 +581,17 @@ class CopyRuleWindow(tkinter.Toplevel):
             crwlightgridrow = []  # 1D list containing a row of buttons
             for c in range(cols):
                 crwlightgridrow.append(self.lightboardtheme.themelightbutton(parent=crwlightsframe,
-                                                                             bg=self.lightboardtheme.lightcolors[self.rulestates.entries[r][c]]))
+                                                                             bg=self.lightboardtheme.lightcolors[
+                                                                                 self.rulestates.entries[r][c]]))
             crwlightgrid.append(crwlightgridrow)
-        crwlightgrid[int((rows-1)/2)][int((cols-1)/2)].config(text="X")
+        crwlightgrid[int((rows - 1) / 2)][int((cols - 1) / 2)].config(text="X")
 
         # Creating command for each button in settings lights grid
         def updatebuttonstate(r, c):
             def changerulestates():
                 self.rulestates.entries[r][c] = self.field.add(self.rulestates.entries[r][c], 1)
                 crwlightgrid[r][c].config(bg=self.lightboardtheme.lightcolors[self.rulestates.entries[r][c]])
+
             return changerulestates
 
         # Assigns command to each button and places each in the window
@@ -600,24 +606,16 @@ class CopyRuleWindow(tkinter.Toplevel):
 
         # Creating command for closing with saving over old rule
         def saveandexit():
-            self.master.isrulemodified = True
-            self.master.original_num_rows = self.master.num_rows
-            self.master.original_num_cols = self.master.num_cols
-            self.master.original_num_states = self.master.num_states
-            self.master.board_rule = LightBoardAttributes.copyrule(self.rulestates)
+            self.master.newlightboarddata.board_rule = LightBoardAttributes.copyrule(self.rulestates)
             self.destroy()
 
         # Creating command for exiting without saving over old rule.
         def exitwithoutsaving():
-            self.master.isrulemodified = False
-            self.master.original_num_rows = self.master.num_rows
-            self.master.original_num_cols = self.master.num_cols
-            self.master.original_num_states = self.master.num_states
             self.destroy()
 
         crwsaveandexitbutton = self.lightboardtheme.themebutton(parent=crwmenuframe,
-                                                         t="Save and exit",
-                                                         c=saveandexit)
+                                                                t="Save and exit",
+                                                                c=saveandexit)
         crwsaveandexitbutton.grid(row=0, column=0, padx=crwwpadx, pady=crwwpady)
 
         crwexitwithoutsavingbutton = self.lightboardtheme.themebutton(parent=crwmenuframe,
@@ -625,18 +623,18 @@ class CopyRuleWindow(tkinter.Toplevel):
                                                                       c=exitwithoutsaving)
         crwexitwithoutsavingbutton.grid(row=0, column=1, padx=crwwpadx, pady=crwwpady)
 
+
 class IndividualRuleWindow(tkinter.Toplevel):
     def __init__(self, master):
         super().__init__(master)
-        self.num_rows = self.master.num_rows
-        self.num_cols = self.master.num_cols
-        self.field = self.master.field
-        self.lightboardtheme = self.master.lightboardtheme
-        self.board_rule = self.master.board_rule
+        self.lightboarddata = master.newlightboarddata.copylightboardattributes()
+        self.lightboardtheme = master.lightboardtheme
         self.focusrow = 0  # row of element whose rule is being changed
-        self.focuscolumn = 0 # column of element whose rule is being changed
-        self.focusruleentry = None # current entry of rule being changed
-        self.changedstates = Matrix.const(self.num_rows, self.num_cols, self.field, 0)
+        self.focuscolumn = 0  # column of element whose rule is being changed
+        self.focusruleentry = None  # current entry of rule being changed
+        self.changedstates = Matrix.const(self.lightboarddata.num_rows,
+                                          self.lightboarddata.num_cols,
+                                          self.lightboarddata.board_states.field, 0)
 
         # Config variables for readability
         irwbg = self.lightboardtheme.themebackgroundconfig.get("bg")
@@ -652,8 +650,8 @@ class IndividualRuleWindow(tkinter.Toplevel):
 
         # Label containing the header of the window
         irwheader = self.lightboardtheme.themelabel(parent=irwheaderframe,
-                                                   t="Select a button whose rule you wish to change",
-                                                   size="l")
+                                                    t="Select a button whose rule you wish to change",
+                                                    size="l")
         irwheader.config(bd=0, relief=FLAT, width=40)
         irwheader.grid(row=0, column=0)
 
@@ -663,18 +661,22 @@ class IndividualRuleWindow(tkinter.Toplevel):
 
         # Creating the buttons for the settings lights grid
         irwlightgrid = []  # 2D List containing all the buttons
-        for r in range(self.num_rows):
-            irwlightgridrow = []  # 1D list containing a row of buttons
-            for c in range(self.num_cols):
-                irwlightgridrow.append(self.lightboardtheme.themelightbutton(parent=irwlightsframe,
-                                                                             bg=self.lightboardtheme.themewidgetconfig.get("bg")))
-            irwlightgrid.append(irwlightgridrow)
+        for r in range(self.lightboarddata.num_rows):
+            irwlightgrid.append([])  # 1D list containing a row of buttons
+            for c in range(self.lightboarddata.num_cols):
+                irwlightgrid[r].append(self.lightboardtheme.themelightbutton(parent=irwlightsframe,
+                                                                             bg=self.lightboardtheme.themewidgetconfig.get(
+                                                                                 "bg")))
 
         # Command to be given to each button when treated as an individual light
         def updatelightrulestate(r, c):
             def changelightrulestates():
-                self.board_rule[self.focusrow][self.focuscolumn].entries[r][c] = self.field.add(self.board_rule[self.focusrow][self.focuscolumn].entries[r][c], 1)
-                irwlightgrid[r][c].config(bg=self.lightboardtheme.lightcolors[self.board_rule[self.focusrow][self.focuscolumn].entries[r][c]])
+                self.lightboarddata.board_rule[self.focusrow][self.focuscolumn].entries[r][c] \
+                    = self.lightboarddata.board_states.field.add(
+                    self.lightboarddata.board_rule[self.focusrow][self.focuscolumn].entries[r][c], 1)
+                irwlightgrid[r][c].config(bg=self.lightboardtheme.lightcolors[
+                    self.lightboarddata.board_rule[self.focusrow][self.focuscolumn].entries[r][c]])
+
             return changelightrulestates
 
         # Command to be given to each button when treated as a widget
@@ -682,18 +684,20 @@ class IndividualRuleWindow(tkinter.Toplevel):
             def changewidgetstates():
                 self.focusrow = r
                 self.focuscolumn = c
-                for i in range(self.num_rows):
-                    for j in range(self.num_cols):
+                for i in range(self.lightboarddata.num_rows):
+                    for j in range(self.lightboarddata.num_cols):
                         irwlightgrid[i][j]["command"] = updatelightrulestate(i, j)
-                        irwlightgrid[i][j].config(bg=self.lightboardtheme.lightcolors[self.board_rule[r][c].entries[i][j]],
-                                                  text="")
+                        irwlightgrid[i][j].config(
+                            bg=self.lightboardtheme.lightcolors[self.lightboarddata.board_rule[r][c].entries[i][j]],
+                            text="")
                 irwbackbutton.configure(state="active")
+
             return changewidgetstates
 
         # Assigning commands to each button
-        for r in range(self.num_rows):
-            for c in range(self.num_cols):
-                irwlightgrid[r][c]["command"] = updatelightwidgetstates(r,c)
+        for r in range(self.lightboarddata.num_rows):
+            for c in range(self.lightboarddata.num_cols):
+                irwlightgrid[r][c]["command"] = updatelightwidgetstates(r, c)
                 irwlightgrid[r][c].grid(row=r, column=c, sticky="NEWS")
 
         # Frame containing the menu of the window
@@ -702,29 +706,20 @@ class IndividualRuleWindow(tkinter.Toplevel):
 
         # Commands for button in above frame
         def goback():
-            self.changedstates.entries[self.focusrow][self.focuscolumn] = self.field.one()
-            for r in range(self.num_rows):
-                for c in range(self.num_cols):
+            self.changedstates.entries[self.focusrow][self.focuscolumn] = self.lightboarddata.board_states.field.one()
+            for r in range(self.lightboarddata.num_rows):
+                for c in range(self.lightboarddata.num_cols):
                     irwlightgrid[r][c]["command"] = updatelightwidgetstates(r, c)
                     irwlightgrid[r][c].config(bg=self.lightboardtheme.themewidgetconfig.get("bg"))
-                    if self.changedstates.entries[r][c] == self.field.one():
+                    if self.changedstates.entries[r][c] == self.lightboarddata.board_states.field.one():
                         irwlightgrid[r][c].config(text="X")
             irwbackbutton.configure(state="disabled")
 
-
         def saveandexit():
-            self.master.isrulemodified = True
-            self.master.original_num_rows = self.master.num_rows
-            self.master.original_num_cols = self.master.num_cols
-            self.master.original_num_states = self.master.num_states
-            self.master.board_rule = self.board_rule
+            self.master.newlightboarddata.board_rule = self.lightboarddata.board_rule
             self.destroy()
 
         def exitwithoutsaving():
-            self.master.isrulemodified = False
-            self.master.original_num_rows = self.master.num_rows
-            self.master.original_num_cols = self.master.num_cols
-            self.master.original_num_states = self.master.num_states
             self.destroy()
 
         # Button allowing player to switch to a different light
@@ -745,16 +740,12 @@ class IndividualRuleWindow(tkinter.Toplevel):
                                                                 c=exitwithoutsaving)
         irwexitwithoutsaving.grid(row=0, column=2, padx=irwwpadx, pady=irwwpady)
 
+
 class SetBoardWindow(tkinter.Toplevel):
     def __init__(self, master):
         super().__init__(master)
-
-        self.num_rows = self.master.num_rows
-        self.num_cols = self.master.num_cols
-        self.num_states = self.master.num_states
-        self.field = self.master.field
+        self.lightboarddata = self.master.newlightboarddata.copylightboardattributes()
         self.lightboardtheme = self.master.lightboardtheme
-        self.board_states = Matrix.const(self.num_rows, self.num_cols, self.field, self.num_states-1)
 
         # Config variables for readability
         sbwbg = self.lightboardtheme.themebackgroundconfig.get("bg")
@@ -766,26 +757,29 @@ class SetBoardWindow(tkinter.Toplevel):
         # Frame containing all the lights
         sbwlightsframe = Frame(self, bg=sbwbg, padx=sbwbpadx, pady=sbwbpady)
         sbwlightsframe.grid(row=0, column=0, sticky="EW")
+        print(f"{self.lightboarddata.num_rows}, {self.lightboarddata.num_cols}")
 
         # Creating the buttons for the settings lights grid
         sbwlightgrid = []  # 2D List containing all the buttons
-        for r in range(self.num_rows):
-            sbwlightgridrow = []  # 1D list containing a row of buttons
-            for c in range(self.num_cols):
-                sbwlightgridrow.append(self.lightboardtheme.themelightbutton(parent=sbwlightsframe,
-                                                                             bg=self.lightboardtheme.lightcolors[self.board_states.entries[r][c]]))
-            sbwlightgrid.append(sbwlightgridrow)
+        for r in range(self.lightboarddata.num_rows):
+            sbwlightgrid.append([])
+            for c in range(self.lightboarddata.num_cols):
+                sbwlightgrid[r].append(self.lightboardtheme.themelightbutton(parent=sbwlightsframe,
+                                                                             bg=self.lightboardtheme.lightcolors[0]))
 
         # Creating command for each button in settings lights grid
         def updatebuttonstate(r, c):
             def changerulestates():
-                self.board_states.entries[r][c] = self.field.add(self.board_states.entries[r][c], 1)
-                sbwlightgrid[r][c].config(bg=self.lightboardtheme.lightcolors[self.board_states.entries[r][c]])
+                self.lightboarddata.board_states.entries[r][c] = self.lightboarddata.board_states.field.add(
+                    self.lightboarddata.board_states.entries[r][c], 1)
+                sbwlightgrid[r][c].config(
+                    bg=self.lightboardtheme.lightcolors[self.lightboarddata.board_states.entries[r][c]])
+
             return changerulestates
 
         # Assigns command to each button and places each in the window
-        for r in range(self.num_rows):
-            for c in range(self.num_cols):
+        for r in range(self.lightboarddata.num_rows):
+            for c in range(self.lightboarddata.num_cols):
                 sbwlightgrid[r][c]["command"] = updatebuttonstate(r, c)
                 sbwlightgrid[r][c].grid(row=r, column=c, sticky="EW")
 
@@ -795,24 +789,16 @@ class SetBoardWindow(tkinter.Toplevel):
 
         # Creating command for closing with saving over old rule
         def saveandexit():
-            self.master.isrulemodified = True
-            self.master.original_num_rows = self.master.num_rows
-            self.master.original_num_cols = self.master.num_cols
-            self.master.original_num_states = self.master.num_states
-            self.master.board_states = self.board_states
+            self.master.newlightboarddata.board_states = self.lightboarddata.board_states
             self.destroy()
 
         # Creating command for exiting without saving over old rule.
         def exitwithoutsaving():
-            self.master.isrulemodified = False
-            self.master.original_num_rows = self.master.num_rows
-            self.master.original_num_cols = self.master.num_cols
-            self.master.original_num_states = self.master.num_states
             self.destroy()
 
         sbwsaveandexitbutton = self.lightboardtheme.themebutton(parent=sbwmenuframe,
-                                                         t="Save and exit",
-                                                         c=saveandexit)
+                                                                t="Save and exit",
+                                                                c=saveandexit)
         sbwsaveandexitbutton.grid(row=0, column=0, padx=sbwwpadx, pady=sbwwpady)
 
         sbwexitwithoutsavingbutton = self.lightboardtheme.themebutton(parent=sbwmenuframe,

@@ -40,9 +40,9 @@ class PrimeField:
     def one(self):  # Returns the zero element of the field
         return 1
 
-    def tostring(self, a): # Returns "a".
+    def tostring(self, a):  # Returns "a".
         a = self.identify(a)
         return a
-    
+
     def type(self):
         return f"{self.prime}"

@@ -1,3 +1,5 @@
+import random
+
 class Matrix:
     def __init__(self, entries, field):
         self.rows = len(entries)
@@ -5,13 +7,19 @@ class Matrix:
         self.field = field
         self.entries = []
 
-        temprow = []
-
         for i in range(len(entries)):
+            self.entries.append([])
             for j in range(len(entries[0])):
-                temprow.append(field.identify(entries[i][j]))
-            self.entries.append(temprow)
-            temprow = []
+                self.entries[i].append(entries[i][j])
+
+    def copymatrix(self):
+        # performs copy of entries and does not copy the field object.
+        tempentries = []
+        for i in range(len(self.entries)):
+            tempentries.append([])
+            for j in range(len(self.entries[0])):
+                tempentries[i].append(self.field.identify(self.entries[i][j]))
+        return Matrix(tempentries, self.field)
 
     # Instance Methods
     def identify(self, f):  # Changes the field of a matrix via identification. Right now, this works best for matrices
@@ -21,9 +29,8 @@ class Matrix:
                 for c in range(len(self.entries[0])):
                     self.entries[r][c] = f.identify(self.entries[r][c])
             self.field = f
-        
-    # Elementary Row Operations
 
+    # Elementary Row Operations
     def switchrows(self, i, j):  # Switches row i and row j
         temp = self.entries[i]
         self.entries[i] = self.entries[j]
@@ -56,14 +63,14 @@ class Matrix:
                     break
             # If no nonzero elements are found, we proceed to the next column with no changes.
             if ispivotcol:  # Checks whether current column is a pivot column or not
-                m1.switchrows(numpivots-1, pivotrow)  # moves pivot row to correct location
+                m1.switchrows(numpivots - 1, pivotrow)  # moves pivot row to correct location
                 # changes first element of row to 1
-                m1.multiplyrow(numpivots-1, m1.field.multinv(m1.entries[numpivots-1][c]))
+                m1.multiplyrow(numpivots - 1, m1.field.multinv(m1.entries[numpivots - 1][c]))
                 for r1 in range(0, m.rows):  # Loops through column to remove nonzero elements
                     # Checks for other nonzero elements in pivot column
-                    if m1.entries[r1][c] != m1.field.zero() and r1 != numpivots-1:
+                    if m1.entries[r1][c] != m1.field.zero() and r1 != numpivots - 1:
                         # Removes other nonzero elements in pivot column
-                        m1.addrow(numpivots-1, r1, m1.field.addinv(m1.entries[r1][c]))
+                        m1.addrow(numpivots - 1, r1, m1.field.addinv(m1.entries[r1][c]))
         return m1
 
     @staticmethod
@@ -102,7 +109,7 @@ class Matrix:
     @staticmethod
     def equals(m1, m2):  # Returns whether two matrices are equal
         return (m1.entries == m2.entries) and (m1.field.type() == m2.field.type())
-    
+
     @staticmethod
     def add(m1, m2):  # Adds matrices m1 and m2
         # Checks if matrices have different dimensions or different fields in which case, None is returned
@@ -130,7 +137,6 @@ class Matrix:
                 m1.entries[r][c] = m1.field.multiply(m1.entries[r][c], s1)
         return m1
 
-
     @staticmethod
     def transpose(m):  # Inputs a matrix m and returns a matrix which is its transpose.
         tentries = []
@@ -149,8 +155,8 @@ class Matrix:
             return None
         srow = []
         sentries = []
-        for r in range(rs-1, rf):
-            for c in range(cs-1, cf):
+        for r in range(rs - 1, rf):
+            for c in range(cs - 1, cf):
                 srow.append(m.entries[r][c])
             sentries.append(srow)
             srow = []
@@ -195,10 +201,10 @@ class Matrix:
     @staticmethod
     def matrixtocolvector(m):  # Matrix returned by joining all the columns of the given matrix m
         colentries = []  # Variable containing entries of column vector to be returned
-        for c in range (m.cols):
-            for r in range (m.rows):
+        for c in range(m.cols):
+            for r in range(m.rows):
                 colentries.append([m.entries[r][c]])
-        return  Matrix(colentries, m.field)
+        return Matrix(colentries, m.field)
 
     @staticmethod
     def rowvectortomatrix(rv, r, c):  # Changes a row vector into an r by c by joining sections
@@ -209,7 +215,7 @@ class Matrix:
         matrixrowentries = []
         for i in range(r):
             for j in range(c):
-                matrixrowentries.append(cv.entries[0][i*r+j])
+                matrixrowentries.append(cv.entries[0][i * r + j])
             matrixentries.append(matrixrowentries)
             matrixrowentries = []
         return Matrix(matrixentries, rv.field)
@@ -217,44 +223,46 @@ class Matrix:
     @staticmethod
     def colvectortomatrix(cv, r, c):  # Changes a column vector into an r by c by joining sections
         # of r consecutive terms of cv
-        if r*c != len(cv.entries) or cv.cols != 1:  # Checks if cv is a column vector with r*c entries
+        if r * c != len(cv.entries) or cv.cols != 1:  # Checks if cv is a column vector with r*c entries
             return None
         matrixentries = []
         matrixrowentries = []
         for i in range(r):
             for j in range(c):
-                matrixrowentries.append(cv.entries[r*j+i][0])
+                matrixrowentries.append(cv.entries[r * j + i][0])
             matrixentries.append(matrixrowentries)
             matrixrowentries = []
         return Matrix(matrixentries, cv.field)
-        
+
     @staticmethod
-    def pivotcols(m):  # Inputs a matrix m, reduces it to RREF and outputs a list of all columns
+    def pivotcols(m, isrref=False):  # Inputs a matrix m, reduces it to RREF and outputs a list of all columns
         # which are pivot columns
-        m1 = Matrix.RREF(m, m.cols)
+        if not isrref:
+            m = Matrix.RREF(m, m.cols)
         pivotcollist = []
         currentrow = 0  # Index of row being examined. As soon as a pivot is found, current row
         # is incremented and we continue searching for pivots.
-        for c in range(m1.cols):
-            if m1.entries[currentrow][c] == m1.field.one():  # Checks if a pivot was found
+        for c in range(m.cols):
+            if m.entries[currentrow][c] == m.field.one():  # Checks if a pivot was found
                 pivotcollist.append(c)  # Adds column index to list of pivot columns
                 currentrow += 1  # Move to next row
-            if currentrow >= m1.rows:  # This happens when all pivots have been found and, we must
+            if currentrow >= m.rows:  # This happens when all pivots have been found and, we must
                 # leave the loop
                 break
         return pivotcollist
 
     @staticmethod
-    def freecols(m): # Inputs a matrix m, reduces it to RREF and outputs a list of all columns
+    def freecols(m, isrref=False):  # Inputs a matrix m, reduces it to RREF and outputs a list of all columns
         # which are not pivot columns.
-        m1 = Matrix.RREF(m, m.cols)
+        if not isrref:
+            m = Matrix.RREF(m, m.cols)
         freecollist = []
         currentrow = 0  # Index of row being examined. As soon as a pivot is found, current row
         # is incremented and we continue searching for pivots.
         for c in range(m.cols):
             if m.entries[currentrow][c] == m.field.one():  # Checks if a pivot has been found
                 currentrow += 1  # Move to next row without modifying
-            else: # In this case, the column is not a pivot column, and we add the column index
+            else:  # In this case, the column is not a pivot column, and we add the column index
                 # to the list of free columns.
                 freecollist.append(c)
             if currentrow >= m.rows:  # This happens when all pivots have been found and, we must
@@ -282,15 +290,15 @@ class Matrix:
         # variables x via row reducing (A | tp(b)). If there is more than one solution, the
         # method outputs one of the solutions by setting all free variables to zero. If on
         # the other hand, there are no solutions, the method outputs None
-        pivotList = Matrix.pivotcols(A)  # List of all locations of pivots in A
-        numFreeVariables = A.cols-len(pivotList)
         if A.rows != b.rows:  # Checks for incorrect number of inputs
             return None
         # Reduced augmented matrix for system
         sysmatrix = Matrix.RREF(Matrix.hjoin(A, b), A.cols)
+        pivotlist = Matrix.pivotcols(Matrix.submatrix(sysmatrix, 1, 1, A.rows, A.cols),
+                                     True)  # List of all locations of pivots in A
         # Searches for 0 = 1 equations in reduced system matrix
-        for i in range(b.rows-numFreeVariables, b.rows):
-            if sysmatrix.entries[i][sysmatrix.cols-1] != sysmatrix.field.zero():
+        for i in range(len(pivotlist), b.rows):
+            if sysmatrix.entries[i][sysmatrix.cols - 1] != sysmatrix.field.zero():
                 return None
         # If we cleared the for loop, the solution has at least one solution
         sol = []  # solution of system that will be returned.
@@ -298,9 +306,27 @@ class Matrix:
             sol.append([sysmatrix.field.zero()])
         # Assigns values to each pivot variable assuming each free variable is zero. In this
         # case, the value of the ith pivot variable is the value of the ith element
-        for i in range(len(pivotList)):
-            sol[pivotList[i]][0] = sysmatrix.entries[i][sysmatrix.cols-1]
+        for i in range(len(pivotlist)):
+            sol[pivotlist[i]][0] = sysmatrix.entries[i][sysmatrix.cols - 1]
         return Matrix(sol, sysmatrix.field)
+
+    @staticmethod
+    def solverref(S):  # Given a system matrix S = [A|b] already in rref, we solve the system.
+        pivotlist = Matrix.pivotcols(Matrix.submatrix(S, 1, 1, S.rows, S.cols - 1),
+                                     True)  # List of all locations of pivots in A
+        # Searches for 0 = 1 equations in reduced system matrix
+        for i in range(len(pivotlist), S.rows):
+            if S.entries[i][S.cols - 1] != S.field.zero():
+                return None
+        # If we cleared the for loop, the solution has at least one solution
+        sol = []  # solution of system that will be returned.
+        for i in range(S.cols - 1):  # Initialize a list with as many terms as there are columns in A
+            sol.append([S.field.zero()])
+        # Assigns values to each pivot variable assuming each free variable is zero. In this
+        # case, the value of the ith pivot variable is the value of the ith element
+        for i in range(len(pivotlist)):
+            sol[pivotlist[i]][0] = S.entries[i][S.cols - 1]
+        return Matrix(sol, S.field)
 
     @staticmethod
     def const(r, c, f, const):  # Returns the zero matrix with r rows and c columns for the field f

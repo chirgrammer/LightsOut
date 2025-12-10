@@ -1,15 +1,16 @@
 # Creates ColorScheme objects to store the colors of the game
 from tkinter import *
 
+
 class LightsOutTheme:
-    def __init__(self, 
-                 num_colors, 
-                 lightcolors=None, 
+    def __init__(self,
+                 num_colors,
+                 lightcolors=None,
                  solcolors=None,
                  themelightsconfig=None,
                  themewidgetconfig=None,
                  themebackgroundconfig=None):
-        self.num_colors=num_colors
+        self.num_colors = num_colors
         if lightcolors is None:
             self.lightcolors = LightsOutTheme.defaultcolors(num_colors)
         else:
@@ -40,7 +41,7 @@ class LightsOutTheme:
             s = f"#{j}{j}{j}"
             colors.append(s)
         return colors
-    
+
     @staticmethod
     def defaultsolcolors(n):  # Returns the default color scheme for n colors. The default color scheme when
         # there are n colors are just n approximately evenly spaced shades of gray
@@ -50,20 +51,20 @@ class LightsOutTheme:
             s = f"#00{j}00"
             colors.append(s)
         return colors
-    
+
     @staticmethod
     def defaultlightconfig():
         dlcdictionary = {}
-        dlcdictionary.update({"fg":"#007F00"})
-        dlcdictionary.update({"width":3})
-        dlcdictionary.update({"height":1})
-        dlcdictionary.update({"font":("Calibri",18)})
+        dlcdictionary.update({"fg": "#007F00"})
+        dlcdictionary.update({"width": 3})
+        dlcdictionary.update({"height": 1})
+        dlcdictionary.update({"font": ("Calibri", 12)})
         return dlcdictionary
-        
+
     @staticmethod
     def defaultwidgetconfig():
         dwcdictionary = {}
-        dwcdictionary.update({"bg":"#CCCCCC"})
+        dwcdictionary.update({"bg": "#CCCCCC"})
         dwcdictionary.update({"lheight": 2})
         dwcdictionary.update({"sheight": 1})
         dwcdictionary.update({"width": 15})
@@ -74,7 +75,7 @@ class LightsOutTheme:
         dwcdictionary.update({"padx": 20})
         dwcdictionary.update({"pady": 5})
         dwcdictionary.update({"ebg": "#FF9999"})  # Background color for widget when improper input is given.
-        dwcdictionary.update({"twidth": 27}) # Width of textbox when displayed
+        dwcdictionary.update({"twidth": 27})  # Width of textbox when displayed
         dwcdictionary.update({"theight": 10})  # Width of textbox when displayed
         return dwcdictionary
 
@@ -89,50 +90,50 @@ class LightsOutTheme:
 
     def themelabel(self, parent, t, size="s"):
         label = Label(parent,
-                     text=t,
-                     width=self.themewidgetconfig.get("width"),
-                     bg=self.themewidgetconfig.get("bg"),
-                     bd=self.themewidgetconfig.get("bd"),
-                     relief=self.themewidgetconfig.get("relief"),
-                     font=self.themewidgetconfig.get("font"))
-        if size=="s":
-            label.configure(font=self.themewidgetconfig.get("sfont"))
-            label.configure(height=self.themewidgetconfig.get("sheight"))
-        elif size=="l":
-            label.configure(font=self.themewidgetconfig.get("lfont"))
-            label.configure(height=self.themewidgetconfig.get("lheight"))
-        return label
-    
-    def themeentry(self, parent, size="s"):
-        entry = Entry(parent,
-                     width=self.themewidgetconfig.get("width"),
-                     bg=self.themewidgetconfig.get("bg"),
-                     bd=self.themewidgetconfig.get("bd"),
-                     relief=self.themewidgetconfig.get("relief"))
-        if size=="s":
-            entry.configure(font=self.themewidgetconfig.get("sfont"))
-        elif size=="l":
-            entry.configure(font=self.themewidgetconfig.get("lfont"))
-        return entry
-    
-    def themebutton(self, parent, t, c=None, size="s"):
-        button = Button(parent,
                       text=t,
-                      command=c,
-                      height=self.themewidgetconfig.get("height"),
                       width=self.themewidgetconfig.get("width"),
                       bg=self.themewidgetconfig.get("bg"),
                       bd=self.themewidgetconfig.get("bd"),
                       relief=self.themewidgetconfig.get("relief"),
                       font=self.themewidgetconfig.get("font"))
-        if size=="s":
+        if size == "s":
+            label.configure(font=self.themewidgetconfig.get("sfont"))
+            label.configure(height=self.themewidgetconfig.get("sheight"))
+        elif size == "l":
+            label.configure(font=self.themewidgetconfig.get("lfont"))
+            label.configure(height=self.themewidgetconfig.get("lheight"))
+        return label
+
+    def themeentry(self, parent, size="s"):
+        entry = Entry(parent,
+                      width=self.themewidgetconfig.get("width"),
+                      bg=self.themewidgetconfig.get("bg"),
+                      bd=self.themewidgetconfig.get("bd"),
+                      relief=self.themewidgetconfig.get("relief"))
+        if size == "s":
+            entry.configure(font=self.themewidgetconfig.get("sfont"))
+        elif size == "l":
+            entry.configure(font=self.themewidgetconfig.get("lfont"))
+        return entry
+
+    def themebutton(self, parent, t, c=None, size="s"):
+        button = Button(parent,
+                        text=t,
+                        command=c,
+                        height=self.themewidgetconfig.get("height"),
+                        width=self.themewidgetconfig.get("width"),
+                        bg=self.themewidgetconfig.get("bg"),
+                        bd=self.themewidgetconfig.get("bd"),
+                        relief=self.themewidgetconfig.get("relief"),
+                        font=self.themewidgetconfig.get("font"))
+        if size == "s":
             button.configure(font=self.themewidgetconfig.get("sfont"))
             button.configure(height=self.themewidgetconfig.get("sheight"))
-        elif size=="l":
+        elif size == "l":
             button.configure(font=self.themewidgetconfig.get("lfont"))
             button.configure(height=self.themewidgetconfig.get("lheight"))
         return button
-    
+
     def themelightbutton(self, parent, bg):
         lightbutton = Button(parent,
                              bg=bg,
